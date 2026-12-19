@@ -1,0 +1,42 @@
+name: Notify blog repo
+
+# When the profile README changes, ask the blog repo
+# (fwqaaq/fwqaaq.github.io) to rebuild so /about/ picks up the new
+# content. The README.md path filter is the loop guard: summary-card
+# output commits do not touch README.md, so they cannot retrigger this.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - README.md
+
+permissions:
+  contents: read
+
+jobs:
+  notify-blog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch main.yml in fwqaaq/fwqaaq.github.io
+        env:
+          PROFILE_SYNC_TOKEN: ${{ secrets.PROFILE_SYNC_TOKEN }}
+        run: |
+          if [ -z "$PROFILE_SYNC_TOKEN" ]; then
+            echo "::warning::PROFILE_SYNC_TOKEN secret is not set; skipping blog dispatch. See docs/profile-sync.md in the blog repo."
+            exit 0
+          fi
+          status=$(curl -sS -o /tmp/dispatch-response.json -w '%{http_code}' \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $PROFILE_SYNC_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/fwqaaq/fwqaaq.github.io/actions/workflows/main.yml/dispatches \
+            -d '{"ref":"dev"}')
+          echo "GitHub API responded with HTTP $status"
+          if [ "$status" != "204" ]; then
+            cat /tmp/dispatch-response.json
+            exit 1
+          fi
